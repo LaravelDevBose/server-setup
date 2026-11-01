@@ -32,7 +32,9 @@ for n in $NETWORKS; do docker network inspect "$n" >/dev/null 2>&1 || docker net
 # 4. Download runner (latest release, matching CPU arch)
 case "$(uname -m)" in x86_64) ARCH=x64;; aarch64|arm64) ARCH=arm64;; *) echo "unsupported arch"; exit 1;; esac
 if [ ! -x "$DIR/config.sh" ]; then
-  VER=$(curl -fsSL https://api.github.com/repos/actions/runner/releases/latest | grep -m1 '"tag_name"' | sed -E 's/.*"v([^"]+)".*/\1/')
+  json=$(curl -fsSL https://api.github.com/repos/actions/runner/releases/latest)   # no "curl | grep -m1": pipefail + SIGPIPE
+  VER=$(sed -nE 's/.*"tag_name": *"v([^"]+)".*/\1/p' <<<"$json" | head -n1)
+  [ -n "$VER" ] || { echo "could not detect runner version"; exit 1; }
   sudo -u "$RUNNER_USER" mkdir -p "$DIR"
   curl -fsSL "https://github.com/actions/runner/releases/download/v${VER}/actions-runner-linux-${ARCH}-${VER}.tar.gz" | sudo -u "$RUNNER_USER" tar xz -C "$DIR"
   "$DIR/bin/installdependencies.sh"
@@ -44,8 +46,10 @@ if [ ! -f "$DIR/.runner" ]; then
     : "${GH_PAT:?set GH_PAT or RUNNER_TOKEN}"
     path=${REPO_URL#https://github.com/}
     case "$path" in */*) api="repos/$path";; *) api="orgs/$path";; esac
-    RUNNER_TOKEN=$(curl -fsSL -X POST -H "Authorization: Bearer $GH_PAT" -H "Accept: application/vnd.github+json" \
-      "https://api.github.com/$api/actions/runners/registration-token" | grep -m1 '"token"' | sed -E 's/.*"token": *"([^"]+)".*/\1/')
+    json=$(curl -fsSL -X POST -H "Authorization: Bearer $GH_PAT" -H "Accept: application/vnd.github+json" \
+      "https://api.github.com/$api/actions/runners/registration-token")
+    RUNNER_TOKEN=$(sed -nE 's/.*"token": *"([^"]+)".*/\1/p' <<<"$json" | head -n1)
+    [ -n "$RUNNER_TOKEN" ] || { echo "could not get registration token (check PAT permission)"; exit 1; }
   fi
   # --replace: takes over the stale "offline" entry left by a destroyed server with the same name
   sudo -u "$RUNNER_USER" "$DIR/config.sh" --unattended --replace --url "$REPO_URL" --token "$RUNNER_TOKEN" \
