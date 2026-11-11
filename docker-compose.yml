@@ -5,6 +5,15 @@ services:
     restart: always
     environment:
       - DOCKER_API_VERSION=1.40
+      # Namecheap DNS-01 creds (brainchildsoft.com + its subdomains only —
+      # tenants bringing their own domain from any other registrar still
+      # go through myresolver's tlschallenge below, untouched). Populate
+      # these in a sibling .env file next to this docker-compose.yml —
+      # never commit real values here.
+      - NAMECHEAP_API_USER=${NAMECHEAP_API_USER}
+      - NAMECHEAP_API_KEY=${NAMECHEAP_API_KEY}
+      - NAMECHEAP_USER_NAME=${NAMECHEAP_USER_NAME}
+      - NAMECHEAP_CLIENT_IP=${NAMECHEAP_CLIENT_IP}
     security_opt:
       - no-new-privileges:true
     ports:
@@ -36,10 +45,24 @@ services:
       - "--providers.docker.exposedbydefault=false"
       - "--providers.docker.network=proxy" # <--- ADDED: Tells Traefik to route over 'proxy' network
 
-      # Let's Encrypt SSL resolver
+      # Let's Encrypt SSL resolver — TLS-ALPN-01, one cert per exact Host().
+      # Works for any domain (any registrar) that points at this server,
+      # including tenant-supplied custom domains later — no DNS API access
+      # needed for those, so it stays registrar-agnostic by design. Cannot
+      # issue wildcard certs (ACME spec restriction, not a config gap).
       - "--certificatesresolvers.myresolver.acme.tlschallenge=true"
       - "--certificatesresolvers.myresolver.acme.email=brainchildsoft@gmail.com"
       - "--certificatesresolvers.myresolver.acme.storage=/acme.json"
+
+      # Second resolver, DNS-01 via Namecheap — ONLY for brainchildsoft.com's
+      # own wildcard cert (*.brainchildsoft.com), since Namecheap is who
+      # manages that one zone. DNS-01 is the only ACME challenge that can
+      # issue a wildcard cert at all. Same acme.json storage is fine — one
+      # file holds certs for multiple resolvers, keyed internally by name.
+      - "--certificatesresolvers.namecheapresolver.acme.dnschallenge=true"
+      - "--certificatesresolvers.namecheapresolver.acme.dnschallenge.provider=namecheap"
+      - "--certificatesresolvers.namecheapresolver.acme.email=brainchildsoft@gmail.com"
+      - "--certificatesresolvers.namecheapresolver.acme.storage=/acme.json"
 
 networks:
   proxy:
