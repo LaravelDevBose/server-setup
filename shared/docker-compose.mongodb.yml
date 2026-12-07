@@ -1,0 +1,36 @@
+services:
+  mongodb:
+    image: mongo:8.0.4
+    container_name: common-mongodb
+    restart: always
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER:?MONGO_ROOT_USER is required}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?MONGO_ROOT_PASSWORD is required}
+    command:
+      - mongod
+      - --auth
+      - --wiredTigerCacheSizeGB
+      - "${MONGO_WT_CACHE_GB:-0.5}"
+    mem_limit: ${MONGO_MEM_LIMIT:-1g}
+    stop_grace_period: 30s
+    volumes:
+      - mongo-data:/data/db
+    networks:
+      bcs-net:
+        aliases:
+          - common-mongodb
+    # Hidden internally on port 27017.
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.adminCommand('ping').ok ? 0 : 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+networks:
+  bcs-net:
+    external: true
+
+volumes:
+  mongo-data:
+    driver: local
