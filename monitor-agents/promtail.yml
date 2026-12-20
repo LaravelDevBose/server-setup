@@ -32,6 +32,34 @@ scrape_configs:
             level: level
       - labels:
           level:
+      # MongoDB: JSON lines, severity in "s" (F, E, W, I, D1-D5). Keep only F, E, W
+      - match:
+          selector: '{container="common-mongodb"}'
+          stages:
+            - json:
+                expressions:
+                  mongo_sev: s
+            - drop:
+                source: mongo_sev
+                expression: '^(I|D.*)$'
+      # MySQL: drop [Note] and [System], keep [Warning] and [Error]
+      - match:
+          selector: '{container="common-mysql"}'
+          stages:
+            - drop:
+                expression: '\[(Note|System)\]'
+      # Redis: level character after the timestamp: . - * are debug, verbose, notice; # is warning
+      - match:
+          selector: '{container="common-redis"}'
+          stages:
+            - drop:
+                expression: '^\d+:[A-Z] \d{1,2} \w{3} \d{4} [\d:.]+ [.*-] '
+      # Optional: cAdvisor info and warning lines (glog format I/W + date)
+      - match:
+          selector: '{container="monitor-agents-cadvisor-1"}'
+          stages:
+            - drop:
+                expression: '^[IW]\d{4} '
 
   # Laravel JSON file logs (storage/logs/*.log), one JSON object per line
   - job_name: laravel
