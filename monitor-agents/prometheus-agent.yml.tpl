@@ -5,9 +5,9 @@ global:
     host: @HOST_NAME@
 
 remote_write:
-  - url: @INGEST_URL@/api/v1/write
+  - url: @METRICS_URL@
     basic_auth:
-      username: @INGEST_USER@
+      username: @METRICS_USER@
       password_file: /etc/prometheus/ingest_password
 
 scrape_configs:

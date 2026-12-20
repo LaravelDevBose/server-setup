@@ -7,7 +7,7 @@ cd "$(dirname "$0")"
 set -a; . ./.env; set +a
 
 # 1. Added MYSQL_EXPORTER_PASSWORD to required check if MYSQL_HOST is set
-for v in HOST_NAME INGEST_URL INGEST_USER INGEST_PASSWORD; do
+for v in HOST_NAME INGEST_URL INGEST_USER INGEST_PASSWORD METRICS_URL METRICS_USER; do
   [ -n "${!v:-}" ] || { echo "$v empty in .env"; exit 1; }
 done
 
@@ -17,8 +17,8 @@ fi
 
 # 2. Re-generate prometheus-agent.yml
 sed -e "s|@HOST_NAME@|$HOST_NAME|g" \
-    -e "s|@INGEST_URL@|${INGEST_URL%/}|g" \
-    -e "s|@INGEST_USER@|$INGEST_USER|g" \
+    -e "s|@METRICS_URL@|${METRICS_URL%/}|g" \
+    -e "s|@METRICS_USER@|$METRICS_USER|g" \
     prometheus-agent.yml.tpl > prometheus-agent.yml
 
 profiles=()
