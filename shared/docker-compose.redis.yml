@@ -1,6 +1,17 @@
+# Shared Redis for every app on bcs-net: Taggly production (Laravel DB 10/11/12, Node DB 5),
+# SaaS demo (Laravel 0/1/2, Node 3) and Control Hub (Laravel 7/8/9, Node 4). Keys are also prefixed per app.
+#
+# One server, two names: Laravel apps use `common-redis-stack`, omnichannel uses `common-redis`.
+#
+# noeviction on purpose: queued jobs, locks and sessions must never be silently evicted.
+# A full Redis makes writes fail loudly instead, so keep REDIS_MAXMEMORY well under REDIS_MEM_LIMIT
+# (AOF rewrite forks the process and needs headroom).
+#
+# Shared 2-core / 12 GB host: Redis holds Taggly production's sessions and queues, so it is protected.
+# No CPU cap, and a negative oom_score_adj makes the kernel kill demo/Hub containers first.
 services:
   redis:
-    image: redis:7-alpine
+    image: redis:7.4-alpine
     container_name: common-redis
     restart: always
     command:
@@ -15,17 +26,27 @@ services:
       - ${REDIS_MAXMEMORY:-512mb}
       - --maxmemory-policy
       - noeviction
+    environment:
+      # Lets the healthcheck authenticate without putting the password on redis-cli's command line.
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
     mem_limit: ${REDIS_MEM_LIMIT:-768m}
+    oom_score_adj: -400
     stop_grace_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     volumes:
       - redis_data:/data
     networks:
       bcs-net:
         aliases:
           - common-redis
-    # Hidden internally on port 6379.
+          - common-redis-stack
+    # Internal only on port 6379 (no ports: section).
     healthcheck:
-      test: ["CMD", "redis-cli", "--no-auth-warning", "-a", "${REDIS_PASSWORD:?REDIS_PASSWORD is required}", "ping"]
+      test: ["CMD", "redis-cli", "ping"]
       interval: 10s
       timeout: 5s
       retries: 5

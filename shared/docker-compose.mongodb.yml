@@ -1,3 +1,10 @@
+# Shared MongoDB for the omnichannel instances on bcs-net, one database each:
+# taggly_omnichannel (Taggly production), cloudbiz360_omnichannel (SaaS demo),
+# cloudbiz360_omnichannel_hub (Control Hub). Use one user per database, never the root user, in the apps.
+#
+# Shared 2-core / 12 GB host: Mongo holds Taggly production's inbox, so it is protected (no CPU cap,
+# negative oom_score_adj). WiredTiger cache is capped explicitly: by default it would size itself
+# from the HOST's RAM (half of 12 GB), not from this container's mem_limit.
 services:
   mongodb:
     image: mongo:8.0.4
@@ -12,14 +19,24 @@ services:
       - --wiredTigerCacheSizeGB
       - "${MONGO_WT_CACHE_GB:-0.5}"
     mem_limit: ${MONGO_MEM_LIMIT:-1g}
+    oom_score_adj: -400
+    ulimits:
+      nofile:
+        soft: 64000
+        hard: 64000
     stop_grace_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     volumes:
       - mongo-data:/data/db
     networks:
       bcs-net:
         aliases:
           - common-mongodb
-    # Hidden internally on port 27017.
+    # Internal only on port 27017 (no ports: section).
     healthcheck:
       test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.adminCommand('ping').ok ? 0 : 1)"]
       interval: 10s
